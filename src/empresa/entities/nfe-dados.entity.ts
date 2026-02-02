@@ -1,9 +1,8 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, ManyToOne, Index, In } from 'typeorm';
-import { NfeItens } from './nfe-itens.entity';
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany, ManyToOne, Index, In, JoinColumn } from 'typeorm';
 import { Empresas } from './empresas.entity';
+import { NfeItens } from './nfe-itens.entity';
 
 @Entity('nfe_dados')
-@Index(['chaveAcesso'])
 @Index(['cnpjEmitente'])
 @Index(['cnpjDestinatario'])
 export class NfeDados {
@@ -11,7 +10,11 @@ export class NfeDados {
     id: number;
 
     // relation to empresas
+    @Column({ type: 'int', nullable: false })
+    empresaId: number;
+
     @ManyToOne(() => Empresas, (empresa) => empresa.nfeDados)
+    @JoinColumn({ name: 'empresaId' })
     empresa: Empresas;
 
     @Column({
@@ -118,7 +121,18 @@ export class NfeDados {
     @OneToMany(() => NfeItens, (item) => item.nfeDados)
     itens: NfeItens[];
 
-    // createAt column
+    @Column({
+        type: 'boolean',
+        default: false,
+    })
+    processada: boolean;
+
+    @Column({
+        type: 'timestamp',
+        nullable: true,
+    })
+    processadaAt: Date;
+
     @Column({
         type: 'timestamp',
         default: () => 'CURRENT_TIMESTAMP',

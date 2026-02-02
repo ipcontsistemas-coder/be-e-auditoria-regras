@@ -1,0 +1,122 @@
+[
+  {
+    "ufOrigem": "MG",
+    "ufDestino": "PR"
+  },
+  {
+    "ufOrigem": "MG",
+    "ufDestino": "RS"
+  },
+  {
+    "ufOrigem": "MG",
+    "ufDestino": "RJ"
+  },
+  {
+    "ufOrigem": "MG",
+    "ufDestino": "SC"
+  },
+  {
+    "ufOrigem": "MG",
+    "ufDestino": "SP"
+  },
+  {
+    "ufOrigem": "PR",
+    "ufDestino": "MG"
+  },
+  {
+    "ufOrigem": "PR",
+    "ufDestino": "RS"
+  },
+  {
+    "ufOrigem": "PR",
+    "ufDestino": "RJ"
+  },
+  {
+    "ufOrigem": "PR",
+    "ufDestino": "SC"
+  },
+  {
+    "ufOrigem": "PR",
+    "ufDestino": "SP"
+  },
+  {
+    "ufOrigem": "RS",
+    "ufDestino": "MG"
+  },
+  {
+    "ufOrigem": "RS",
+    "ufDestino": "PR"
+  },
+  {
+    "ufOrigem": "RS",
+    "ufDestino": "RJ"
+  },
+  {
+    "ufOrigem": "RS",
+    "ufDestino": "SC"
+  },
+  {
+    "ufOrigem": "RS",
+    "ufDestino": "SP"
+  },
+  {
+    "ufOrigem": "RJ",
+    "ufDestino": "MG"
+  },
+  {
+    "ufOrigem": "RJ",
+    "ufDestino": "PR"
+  },
+  {
+    "ufOrigem": "RJ",
+    "ufDestino": "RS"
+  },
+  {
+    "ufOrigem": "RJ",
+    "ufDestino": "SC"
+  },
+  {
+    "ufOrigem": "RJ",
+    "ufDestino": "SP"
+  },
+  {
+    "ufOrigem": "SC",
+    "ufDestino": "MG"
+  },
+  {
+    "ufOrigem": "SC",
+    "ufDestino": "PR"
+  },
+  {
+    "ufOrigem": "SC",
+    "ufDestino": "RJ"
+  },
+  {
+    "ufOrigem": "SC",
+    "ufDestino": "RS"
+  },
+  {
+    "ufOrigem": "SC",
+    "ufDestino": "SP"
+  },
+  {
+    "ufOrigem": "SP",
+    "ufDestino": "MG"
+  },
+  {
+    "ufOrigem": "SP",
+    "ufDestino": "PR"
+  },
+  {
+    "ufOrigem": "SP",
+    "ufDestino": "RJ"
+  },
+  {
+    "ufOrigem": "SP",
+    "ufDestino": "SC"
+  },
+  {
+    "ufOrigem": "SP",
+    "ufDestino": "RS"
+  }
+]

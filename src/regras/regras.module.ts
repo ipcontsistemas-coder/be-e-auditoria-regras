@@ -1,13 +1,25 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule } from '@nestjs/config';
 import { RegrasService } from './regras.service';
 import { RegrasController } from './regras.controller';
-import { NfeDados } from './entities/nfe-dados.entity';
-import { NfeItens } from './entities/nfe-itens.entity';
+import { NfeDados } from '../empresa/entities/nfe-dados.entity';
+import { NfeItens } from '../empresa/entities/nfe-itens.entity';
 import { RegrasTributosNacional } from './entities/regras-tributos-nacional.entity';
+import { RegrasTributosEstadual } from './entities/regras-tributos-estaduais.entity';
+import { ProdutosRegrasNcm } from './entities/produtos-tributaveis-regras-ncm.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NfeDados, NfeItens, RegrasTributosNacional])],
+  imports: [
+    ConfigModule,
+    TypeOrmModule.forFeature([
+      NfeDados,
+      NfeItens,
+      RegrasTributosNacional,
+      RegrasTributosEstadual,
+      ProdutosRegrasNcm,
+    ]),
+  ],
   controllers: [RegrasController],
   providers: [RegrasService],
 })

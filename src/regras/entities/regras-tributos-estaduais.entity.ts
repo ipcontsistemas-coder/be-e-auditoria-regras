@@ -1,9 +1,20 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index, ManyToOne, JoinColumn } from 'typeorm';
+import { ProdutosRegrasNcm } from './produtos-tributaveis-regras-ncm.entity';
 
 @Entity('regras_tributos_estadual')
+@Index(['uf'])
+@Index(['cstCsosn'])
+@Index(['produtoId'])
 export class RegrasTributosEstadual {
     @PrimaryGeneratedColumn()
     id: number;
+
+    @Column({ type: 'int', nullable: true })
+    produtoId: number;
+
+    @ManyToOne(() => ProdutosRegrasNcm, (produto) => produto.regrasTributosEstaduais, { onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'produtoId' })
+    produto: ProdutosRegrasNcm;
 
     @Column({ type: 'varchar', length: 2, nullable: false })
     uf: string;
@@ -47,10 +58,10 @@ export class RegrasTributosEstadual {
     @Column({ type: 'date', nullable: true })
     dtVigFin: Date;
 
-    @CreateDateColumn({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
+    @CreateDateColumn()
     createdAt: Date;
 
-    @UpdateDateColumn({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
+    @UpdateDateColumn()
     updatedAt: Date;
 
 }

@@ -23,7 +23,59 @@
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Sistema de **Auditoria de Regras Tributárias** para análise de conformidade fiscal de NFes. O projeto importa bases de regras tributárias (ICMS, PIS, COFINS) organizadas por NCM e as compara com dados reais de notas fiscais, identificando divergências e oportunidades de otimização fiscal.
+
+### Objetivo Principal
+Validar se o cálculo de impostos (ICMS, PIS, COFINS) nas NFes está em conformidade com as regras tributárias corretas, considerando:
+- NCM do produto
+- UF de origem e destino
+- CST (Código de Situação Tributária)
+- Alíquotas e reduções de base de cálculo
+
+### Fluxo de Dados
+1. **Importação de Regras**: Importar 6.898+ produtos com suas regras tributárias federais e estaduais via API Regras (ICMS, PIS, COFINS)
+2. **Recebimento de NFes**: Ingestão de dados de notas fiscais (NfeDados e NfeItens) com valores de impostos pagos
+3. **Análise Comparativa**: Comparar valores pagos vs. valores corretos conforme regras
+4. **Relatório de Discrepâncias**: Gerar análise por nota e por empresa com diferenças encontradas
+
+### Estrutura de Entidades
+
+**Regras Tributárias (Importadas)**
+- `ProdutosRegrasNcm`: Produto com NCM e quantidade de regras
+- `RegrasTributosNacional`: Regras federais (ICMS)
+- `RegrasTributosEstadual`: Regras estaduais (ICMS, PIS, COFINS por UF)
+
+**Dados de NFe**
+- `NfeDados`: Cabeçalho da nota (chaveAcesso, UFs, CNPJ, valores)
+- `NfeItens`: Itens da nota (NCM, alíquotas, base cálculo, valores pagos)
+- `Empresas`: Cadastro de empresas (CNPJ, regime tributário)
+
+**Análise e Auditoria**
+- `AnaliseEmpresa`: Consolidado por empresa (totais de divergências)
+- `AnaliseNota`: Análise por nota fiscal (status conformidade)
+- `AnaliseNotaItens`: Detalhamento por item com cálculos comparativos
+
+### Lógica de Cálculo
+
+**ICMS (quando CST = 00, 10 ou 20 e UF origem = UF destino)**
+```
+Valor ICMS Correto = BASE ICMS × (100 - RED. BASE) ÷ 100 × ALIQ. ICMS
+Diferença = Valor Pago - Valor Correto
+```
+
+**PIS (quando CST saída = 01 ou 02)**
+```
+Base PIS = Valor Total Nota - ICMS Correto
+Valor PIS Correto = Base PIS × ALIQ. PIS CORRETO
+Diferença = Valor Pago - Valor Correto
+```
+
+**COFINS (quando CST saída = 01 ou 02)**
+```
+Base COFINS = Valor Total Nota - ICMS Correto
+Valor COFINS Correto = Base COFINS × ALIQ. COFINS CORRETO
+Diferença = Valor Pago - Valor Correto
+```
 
 ## Project setup
 

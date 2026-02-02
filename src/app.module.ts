@@ -4,6 +4,17 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { RegrasModule } from './regras/regras.module';
+import { Empresas } from './empresa/entities/empresas.entity';
+import { NfeDados } from './empresa/entities/nfe-dados.entity';
+import { NfeItens } from './empresa/entities/nfe-itens.entity';
+import { ProdutosRegrasNcm } from './regras/entities/produtos-tributaveis-regras-ncm.entity';
+import { RegrasTributosNacional } from './regras/entities/regras-tributos-nacional.entity';
+import { RegrasTributosEstadual } from './regras/entities/regras-tributos-estaduais.entity';
+import { AnaliseModule } from './analise/analise.module';
+import { AnaliseEmpresa } from './analise/entities/analise-empresa.entity';
+import { AnaliseNota } from './analise/entities/analise-nota.entity';
+import { AnaliseNotaItens } from './analise/entities/analise-nota-itens.entity';
+import { EmpresaModule } from './empresa/empresa.module';
 
 @Module({
   imports: [
@@ -17,11 +28,23 @@ import { RegrasModule } from './regras/regras.module';
       port: parseInt(process.env.DATABASE_PORT, 10) || 3306,
       username: process.env.DATABASE_USER,
       password: process.env.DATABASE_PASSWORD,
-      database: process.env.DATABASE_NAME,
-      autoLoadEntities: true,
-      synchronize: false,
+      database: process.env.DATABASE_NAME,      
+      entities: [
+        Empresas,
+        NfeDados,
+        NfeItens,
+        ProdutosRegrasNcm,
+        RegrasTributosNacional,
+        RegrasTributosEstadual,
+        AnaliseEmpresa,
+        AnaliseNota,
+        AnaliseNotaItens
+      ],
+      synchronize: true
     }),
     RegrasModule,
+    AnaliseModule,
+    EmpresaModule,
   ],
   controllers: [AppController],
   providers: [AppService],
