@@ -12,6 +12,11 @@ import { AnaliseEmpresa } from './entities/analise-empresa.entity';
 import { NfeDados } from 'src/empresa/entities/nfe-dados.entity';
 import { NfeItens } from 'src/empresa/entities/nfe-itens.entity';
 import { Empresas } from 'src/empresa/entities/empresas.entity';
+import { ProdutosRegrasGtin } from 'src/regras/entities/gtin-produtos-tributaveis-regras-ncm.entity';
+import { RegrasModule } from 'src/regras/regras.module';
+import { RegrasService } from 'src/regras/regras.service';
+import { GtinRegrasTributosEstadual } from 'src/regras/entities/gtin-regras-tributos-estaduais.entity';
+import { GtinRegrasTributosNacional } from 'src/regras/entities/gtin-regras-tributos-nacional.entity';
 
 @Module({
   imports: [
@@ -25,9 +30,13 @@ import { Empresas } from 'src/empresa/entities/empresas.entity';
       AnaliseNotaItens,
       AnaliseEmpresa,
       Empresas,
+      ProdutosRegrasGtin,
+      GtinRegrasTributosEstadual,
+      GtinRegrasTributosNacional
     ]),
+    RegrasModule
   ],
   controllers: [AnaliseController],
-  providers: [AnaliseService],
+  providers: [AnaliseService, RegrasService],
 })
 export class AnaliseModule {}

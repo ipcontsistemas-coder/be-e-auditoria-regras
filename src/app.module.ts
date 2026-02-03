@@ -15,6 +15,9 @@ import { AnaliseEmpresa } from './analise/entities/analise-empresa.entity';
 import { AnaliseNota } from './analise/entities/analise-nota.entity';
 import { AnaliseNotaItens } from './analise/entities/analise-nota-itens.entity';
 import { EmpresaModule } from './empresa/empresa.module';
+import { GtinRegrasTributosEstadual } from './regras/entities/gtin-regras-tributos-estaduais.entity';
+import { GtinRegrasTributosNacional } from './regras/entities/gtin-regras-tributos-nacional.entity';
+import { ProdutosRegrasGtin } from './regras/entities/gtin-produtos-tributaveis-regras-ncm.entity';
 
 @Module({
   imports: [
@@ -36,6 +39,9 @@ import { EmpresaModule } from './empresa/empresa.module';
         ProdutosRegrasNcm,
         RegrasTributosNacional,
         RegrasTributosEstadual,
+        ProdutosRegrasGtin,
+        GtinRegrasTributosNacional,
+        GtinRegrasTributosEstadual,
         AnaliseEmpresa,
         AnaliseNota,
         AnaliseNotaItens

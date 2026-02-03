@@ -10,6 +10,9 @@ import csvParser from 'csv-parser';
 import { RegrasTributosNacional } from './entities/regras-tributos-nacional.entity';
 import { RegrasTributosEstadual } from './entities/regras-tributos-estaduais.entity';
 import { ProdutosRegrasNcm } from './entities/produtos-tributaveis-regras-ncm.entity';
+import { ProdutosRegrasGtin } from './entities/gtin-produtos-tributaveis-regras-ncm.entity';
+import { GtinRegrasTributosNacional } from './entities/gtin-regras-tributos-nacional.entity';
+import { GtinRegrasTributosEstadual } from './entities/gtin-regras-tributos-estaduais.entity';
 
 interface NCMRecord {
   ncm: string;
@@ -189,10 +192,139 @@ interface ConsultNCMResponse {
   ncMsNotFound: NCMNotFound[];
 }
 
+// ===== Interfaces para consulta GTIN =====
+
+interface GtinRecord {
+  codigoBarras: string;
+}
+
+interface PisCofinsData {
+  ncm: string;
+  cest: string;
+  cestDescription: string;
+  cstEnt: string;
+  cstSai: string;
+  aliqPis: number;
+  aliqCofins: number;
+  natRec: string;
+  natRecDescription: string;
+  codAnp: string;
+  amparoLegal: string | null;
+  pmc: string;
+}
+
+interface IpiData {
+  cstEnt: string;
+  cstSai: string;
+  aliqIpi: number;
+  codEnq: string;
+  ex: string;
+  descriTipi: string;
+}
+
+interface IcmsData {
+  codRegra: number;
+  codExcecao: number;
+  uf: string;
+  cstCsosn: string;
+  aliqIcms: number;
+  aliqIcmsCredito: number;
+  redBcIcms: number;
+  redBcIcmsSt: number;
+  aliqIcmsSt: number;
+  iva: number;
+  fcp: number;
+  codBenef: string;
+  percDifer: number;
+  isento: string;
+  pIsencao: number;
+  antecipado: string;
+  desonerado: string;
+  aliqDesonerado: number;
+  excecao: number;
+  cfop: string;
+  lawGrounds: AmparoLegal[];
+  dtVigIni: string;
+  dtVigFin: string;
+}
+
+interface IbsData {
+  cClassTrib: string;
+  descrcClassTrib: string;
+  cst: string;
+  descrCST: string;
+  ibsUF: number;
+  ibsMun: number;
+  reducaoaliqIBS: number;
+  reducaoBcIBS: number;
+  anexo: string;
+  ampLegal: string;
+  dtVigIni: string;
+  dtVigFin: string;
+}
+
+interface CbsData {
+  cClassTrib: string;
+  descrcClassTrib: string;
+  cst: string;
+  descrCST: string;
+  aliquota: number;
+  reducao: number;
+  reducaoBcCBS: number;
+  anexo: string;
+  ampLegal: string;
+  dtVigIni: string;
+  dtVigFin: string;
+}
+
+interface GtinProductData {
+  caracTrib: string;
+  atividade: string;
+  codImendes: string;
+  codBarras: string;
+  descricao: string;
+  dtVigIni: string;
+  dtVigFin: string;
+  dtVigencia: string;
+  pisCofins: PisCofinsData;
+  ipi: IpiData;
+  icms: IcmsData;
+  ibs: IbsData;
+  cbs: CbsData;
+  is: any | null;
+  pdv: PDV;
+  codGroup: string;
+}
+
+interface ConsultGtinResponse {
+  products: GtinProductData[];
+  productsNotFound: string[];
+}
+
+// ===== Interfaces para retorno de produtos GTIN parseados =====
+
+interface ParsedGtinProduct {
+  codigoBarras: string;
+  descricao: string;
+  ncm: string;
+  pisCofins: PisCofinsData;
+  icms: IcmsData;
+  ibs?: IbsData;
+  cbs?: CbsData;
+  pdv?: PDV;
+}
+
+interface GtinImportResult {
+  products: ParsedGtinProduct[];
+  notFound: string[];
+  errorCount: number;
+}
+
 @Injectable()
 export class RegrasService {
   private readonly logger = new Logger(RegrasService.name);
-  private readonly API_URL = 'https://consultatributos.e-auditoria.com.br:8443/portal_imendes/v1/public/ConsultNCM';
+  private readonly API_URL_NCM = 'https://consultatributos.e-auditoria.com.br:8443/portal_imendes/v1/public/ConsultNCM';
+  private readonly API_URL_GTIN = 'https://consultatributos.e-auditoria.com.br:8443/portal_imendes/v1/public/Consult';
 
   constructor(
     @InjectRepository(RegrasTributosNacional)
@@ -201,6 +333,12 @@ export class RegrasService {
     private regrasTributosEstadualRepository: Repository<RegrasTributosEstadual>,
     @InjectRepository(ProdutosRegrasNcm)
     private produtosRegrasRepository: Repository<ProdutosRegrasNcm>,
+    @InjectRepository(ProdutosRegrasGtin)
+    private produtosRegrasGtinRepository: Repository<ProdutosRegrasGtin>,
+    @InjectRepository(GtinRegrasTributosNacional)
+    private gtinRegrasTributosNacionalRepository: Repository<GtinRegrasTributosNacional>,
+    @InjectRepository(GtinRegrasTributosEstadual)
+    private gtinRegrasTributosEstadualRepository: Repository<GtinRegrasTributosEstadual>,
     private configService: ConfigService,
   ) {}
 
@@ -369,7 +507,134 @@ export class RegrasService {
       rejectUnauthorized: false,
     });
 
-    const response = await axios.post<ConsultNCMResponse>(this.API_URL, requestBody, {
+    const response = await axios.post<ConsultNCMResponse>(this.API_URL_NCM, requestBody, {
+      headers,
+      httpAgent: undefined,
+      httpsAgent,
+      timeout: 5 * 60 * 1000, // 5 minutos
+    });
+
+    return response.data;
+  }
+
+  /**
+   * Importa GTINs, faz requisição na API em lotes e retorna os dados parseados imediatamente
+   * Salva no banco de forma assíncrona em background
+   */
+  async importGtinsFromBatch(codigosBarras: string[]): Promise<GtinImportResult> {
+    try {
+      // Remove duplicados
+      const codigosUnicos = [...new Set(codigosBarras)];
+
+      if (codigosUnicos.length === 0) {
+        throw new Error('Nenhum código de barras fornecido');
+      }
+
+      this.logger.log(`Iniciando busca de ${codigosUnicos.length} GTINs na API`);
+
+      const resultado: GtinImportResult = {
+        products: [],
+        notFound: [],
+        errorCount: 0,
+      };
+
+      // Dividir GTINs em lotes de até 1000 registros
+      const BATCH_SIZE = 1000;
+      const gtinBatches = this.chunkArray(
+        codigosUnicos.map(codigo => ({ codigoBarras: codigo })),
+        BATCH_SIZE
+      );
+
+      // this.logger.log(`Total de lotes: ${gtinBatches.length}`);
+
+      for (let batchIndex = 0; batchIndex < gtinBatches.length; batchIndex++) {
+        const batch = gtinBatches[batchIndex];
+
+        try {
+          // this.logger.log(`Consultando lote ${batchIndex + 1}/${gtinBatches.length} com ${batch.length} GTINs`);
+          
+          const response = await this.consultarRegrasGtinBatch(batch);
+
+          if (response && response.products && response.products.length > 0) {
+            // Processar e parsear todos os produtos
+            for (const productData of response.products) {
+              try {
+                const parsedProduct: ParsedGtinProduct = {
+                  codigoBarras: productData.codBarras,
+                  descricao: productData.descricao,
+                  ncm: productData.pisCofins.ncm,
+                  pisCofins: productData.pisCofins,
+                  icms: productData.icms,
+                  ibs: productData.ibs,
+                  cbs: productData.cbs,
+                  pdv: productData.pdv,
+                };
+                
+                resultado.products.push(parsedProduct);
+
+                // Salvar no banco de forma assíncrona (não aguardar)
+                this.saveGtinResponseAsync(productData).catch((error) => {
+                  this.logger.error(`Erro ao salvar GTIN ${productData.codBarras} em background: ${error.message}`);
+                });
+              } catch (error) {
+                resultado.errorCount++;
+                this.logger.error(`Erro ao parsear GTIN ${productData.codBarras}: ${error.message}`);
+              }
+            }
+
+            // Registrar GTINs não encontrados
+            if (response.productsNotFound && response.productsNotFound.length > 0) {
+              resultado.notFound.push(...response.productsNotFound);
+              resultado.errorCount += response.productsNotFound.length;
+              //this.logger.warn(`${response.productsNotFound.length} GTINs não encontrados na API`);
+            }
+          }
+
+          //this.logger.log(`Lote ${batchIndex + 1} recuperado com sucesso`);
+        } catch (error) {
+          resultado.errorCount += batch.length;
+          batch.forEach((record) => {
+            resultado.notFound.push(record.codigoBarras);
+          });
+          this.logger.error(`Erro ao consultar lote ${batchIndex + 1}: ${error.message}`);
+        }
+      }
+
+      this.logger.log(
+        `Busca de GTINs finalizada: ${resultado.products.length} encontrados, ${resultado.notFound.length} não encontrados, ${resultado.errorCount} erros`
+      );
+      return resultado;
+    } catch (error) {
+      this.logger.error(`Erro na busca de GTINs: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Consulta regras de GTINs em lote
+   */
+  private async consultarRegrasGtinBatch(gtinRecords: GtinRecord[]): Promise<ConsultGtinResponse> {
+    const requestBody = this.buildRequestBodyBatchGtin(gtinRecords);
+
+    const bodyString = JSON.stringify(requestBody);
+    const contentLength = Buffer.byteLength(bodyString, 'utf8');
+
+    const headers = {
+      'tokensession': this.configService.get('REGRAS_TOKEN_SESSION'),
+      'email': 'usuario',
+      'userId': Number(this.configService.get('REGRAS_USER_ID')),
+      'Content-Type': 'application/json',
+      'Content-Length': contentLength,
+      'Host': 'consultatributos.e-auditoria.com.br:8443',
+    };
+
+    //this.logger.log(`Consultando ${gtinRecords.length} GTINs na API`);
+
+    const httpsAgent = new https.Agent({
+      rejectUnauthorized: false,
+    });
+
+    const response = await axios.post<ConsultGtinResponse>(this.API_URL_GTIN, requestBody, {
       headers,
       httpAgent: undefined,
       httpsAgent,
@@ -419,6 +684,45 @@ export class RegrasService {
         nCms: nCmsArray,
         specialRegime: "",
 
+    };
+  }
+
+  /**
+   * Constrói o body da requisição com múltiplos GTINs
+   */
+  private buildRequestBodyBatchGtin(gtinRecords: GtinRecord[]): any {
+    const productsArray = gtinRecords
+      .filter((record) => record.codigoBarras)
+      .map((record) => ({
+        code: record.codigoBarras.replace(/\D/g, ''),
+      }));
+    const today = new Date();
+
+    return {
+      header: {
+        clientBehavior: '',
+        partnerBehavior: '',
+        clientStatus: 'N',
+        clientCnpjCpf: this.configService.get('REGRAS_CLIENT_CNPJ_CPF'),
+        userID: Number(this.configService.get('REGRAS_USER_ID')),
+        managerId: 0,
+        managerEmail: '',
+        method: 'GTCONSULTA_INDIVIDUAL',
+        requestSource: 'PORTAL',
+        userLogged: 'true',
+        consultType: 1,
+        batch: false,
+        validity: today.toISOString().split('T')[0], // YYYY-MM-DD
+        email: 'admin@e-auditoria.com.br',
+        company: 'IMENDES',
+        emailExport: 'admin@e-auditoria.com.br',
+        token: this.configService.get('REGRAS_TOKEN_REQUEST'),
+        uf: 'TO',
+        taxRegimeType: 1,
+        taxRegime: 0,
+        activity: 'VAREJO',
+      },
+      products: productsArray,
     };
   }
 
@@ -638,5 +942,193 @@ export class RegrasService {
 
     return null;
   }
+
+  /**
+   * Salva a resposta da API GTIN nas entidades GTIN de forma assíncrona
+   * Não aguarda a conclusão do salvamento
+   */
+  private async saveGtinResponseAsync(product: GtinProductData): Promise<void> {
+    try {
+      const codigoBarras = product.codBarras.replace(/\D/g, '');
+
+      // Buscar ou criar produto GTIN
+      let produtoGtin = await this.produtosRegrasGtinRepository.findOne({
+        where: { codigoBarras },
+      });
+
+      if (!produtoGtin) {
+        produtoGtin = await this.produtosRegrasGtinRepository.save({
+          codigoBarras,
+          descricao: product.descricao,
+          ncm: product.pisCofins.ncm,
+          quantidadeRegrasFederais: 1,
+          quantidadeRegrasEstaduais: 1,
+        });
+      }
+
+      // Preparar arrays para batch insert
+      const nacionalRulesEntities: any[] = [];
+      const estadualRulesEntities: any[] = [];
+
+      // Preparar regra nacional (PIS/COFINS)
+      if (product.pisCofins) {
+        const nationalRule = {
+          produtoId: produtoGtin.id,
+          cstcstEnt: product.pisCofins.cstEnt || '',
+          cstSai: product.pisCofins.cstSai || '',
+          aliqPis: product.pisCofins.aliqPis || null,
+          aliqCofins: product.pisCofins.aliqCofins || null,
+          natRecIsenta: product.pisCofins.natRec || null,
+          dtVigIni: null,
+          dtVigFin: null,
+        };
+        nacionalRulesEntities.push(nationalRule);
+      }
+
+      // Preparar regra estadual (ICMS)
+      if (product.icms) {
+        const stateRule = {
+          produtoId: produtoGtin.id,
+          uf: product.icms.uf,
+          cstCsosn: product.icms.cstCsosn || '',
+          redBcIcms: product.icms.redBcIcms || null,
+          aliqIcms: product.icms.aliqIcms || null,
+          redBcIcmsSt: product.icms.redBcIcmsSt || null,
+          aliqIcmsSt: product.icms.aliqIcmsSt || null,
+          iva: product.icms.iva || null,
+          fcp: product.icms.fcp || null,
+          codBenef: product.icms.codBenef || null,
+          percDifer: product.icms.percDifer || null,
+          pIsencao: product.icms.pIsencao || null,
+          antecipado: product.icms.antecipado || 'N',
+          dtVigIni: product.icms.dtVigIni ? this.parseDate(product.icms.dtVigIni) : null,
+          dtVigFin: product.icms.dtVigFin ? this.parseDate(product.icms.dtVigFin) : null,
+        };
+        estadualRulesEntities.push(stateRule);
+      }
+
+      // Executar inserts em paralelo usando batch (sem await)
+      const insertPromises: Promise<any>[] = [];
+
+      if (nacionalRulesEntities.length > 0) {
+        insertPromises.push(
+          this.gtinRegrasTributosNacionalRepository.insert(nacionalRulesEntities),
+        );
+      }
+
+      if (estadualRulesEntities.length > 0) {
+        insertPromises.push(
+          this.gtinRegrasTributosEstadualRepository.insert(estadualRulesEntities),
+        );
+      }
+
+      // Aguardar inserções em paralelo
+      if (insertPromises.length > 0) {
+        await Promise.all(insertPromises);
+      }
+
+      // this.logger.debug(
+      //   `GTIN ${codigoBarras} (${product.descricao}) salvo com sucesso em background`,
+      // );
+    } catch (error) {
+      this.logger.error(`Erro ao salvar GTIN ${product.codBarras} em background: ${error.message}`);
+    }
+  }
+
+  /**
+   * Salva a resposta da API GTIN nas entidades GTIN
+   */
+  private async saveGtinResponse(product: GtinProductData): Promise<ProdutosRegrasGtin | null> {
+    try {
+      const codigoBarras = product.codBarras.replace(/\D/g, '');
+
+      // Buscar ou criar produto GTIN
+      let produtoGtin = await this.produtosRegrasGtinRepository.findOne({
+        where: { codigoBarras },
+      });
+
+      if (!produtoGtin) {
+        produtoGtin = await this.produtosRegrasGtinRepository.save({
+          codigoBarras,
+          descricao: product.descricao,
+          ncm: product.pisCofins.ncm,
+          quantidadeRegrasFederais: 1,
+          quantidadeRegrasEstaduais: 1,
+        });
+      }
+
+      // Preparar arrays para batch insert
+      const nacionalRulesEntities: any[] = [];
+      const estadualRulesEntities: any[] = [];
+
+      // Salvar regra nacional (PIS/COFINS)
+      if (product.pisCofins) {
+        const nationalRule = {
+          produtoId: produtoGtin.id,
+          cstcstEnt: product.pisCofins.cstEnt || '',
+          cstSai: product.pisCofins.cstSai || '',
+          aliqPis: product.pisCofins.aliqPis || null,
+          aliqCofins: product.pisCofins.aliqCofins || null,
+          natRecIsenta: product.pisCofins.natRec || null,
+          dtVigIni: product.pisCofins.cstEnt ? new Date(product.pisCofins.cstEnt) : null,
+          dtVigFin: null,
+        };
+        nacionalRulesEntities.push(nationalRule);
+      }
+
+      // Salvar regra estadual (ICMS)
+      if (product.icms) {
+        const stateRule = {
+          produtoId: produtoGtin.id,
+          uf: product.icms.uf,
+          cstCsosn: product.icms.cstCsosn || '',
+          redBcIcms: product.icms.redBcIcms || null,
+          aliqIcms: product.icms.aliqIcms || null,
+          redBcIcmsSt: product.icms.redBcIcmsSt || null,
+          aliqIcmsSt: product.icms.aliqIcmsSt || null,
+          iva: product.icms.iva || null,
+          fcp: product.icms.fcp || null,
+          codBenef: product.icms.codBenef || null,
+          percDifer: product.icms.percDifer || null,
+          pIsencao: product.icms.pIsencao || null,
+          antecipado: product.icms.antecipado || 'N',
+          dtVigIni: product.icms.dtVigIni ? this.parseDate(product.icms.dtVigIni) : null,
+          dtVigFin: product.icms.dtVigFin ? this.parseDate(product.icms.dtVigFin) : null,
+        };
+        estadualRulesEntities.push(stateRule);
+      }
+
+      // Executar inserts em paralelo usando batch
+      const insertPromises: Promise<any>[] = [];
+
+      if (nacionalRulesEntities.length > 0) {
+        insertPromises.push(
+          this.gtinRegrasTributosNacionalRepository.insert(nacionalRulesEntities),
+        );
+      }
+
+      if (estadualRulesEntities.length > 0) {
+        insertPromises.push(
+          this.gtinRegrasTributosEstadualRepository.insert(estadualRulesEntities),
+        );
+      }
+
+      // Aguardar todas as inserções em paralelo
+      if (insertPromises.length > 0) {
+        await Promise.all(insertPromises);
+      }
+
+      this.logger.debug(
+        `GTIN ${codigoBarras} (${product.descricao}) salvo com sucesso`,
+      );
+
+      return produtoGtin;
+    } catch (error) {
+      this.logger.error(`Erro ao salvar GTIN ${product.codBarras}: ${error.message}`);
+      throw error;
+    }
+  }
+
 }
+
 

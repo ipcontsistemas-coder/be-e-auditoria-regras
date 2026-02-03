@@ -8,6 +8,9 @@ import { NfeItens } from '../empresa/entities/nfe-itens.entity';
 import { RegrasTributosNacional } from './entities/regras-tributos-nacional.entity';
 import { RegrasTributosEstadual } from './entities/regras-tributos-estaduais.entity';
 import { ProdutosRegrasNcm } from './entities/produtos-tributaveis-regras-ncm.entity';
+import { GtinRegrasTributosEstadual } from './entities/gtin-regras-tributos-estaduais.entity';
+import { GtinRegrasTributosNacional } from './entities/gtin-regras-tributos-nacional.entity';
+import { ProdutosRegrasGtin } from './entities/gtin-produtos-tributaveis-regras-ncm.entity';
 
 @Module({
   imports: [
@@ -18,9 +21,12 @@ import { ProdutosRegrasNcm } from './entities/produtos-tributaveis-regras-ncm.en
       RegrasTributosNacional,
       RegrasTributosEstadual,
       ProdutosRegrasNcm,
+      ProdutosRegrasGtin,
+      GtinRegrasTributosNacional,
+      GtinRegrasTributosEstadual
     ]),
   ],
   controllers: [RegrasController],
   providers: [RegrasService],
 })
-export class RegrasModule {}
+export class RegrasModule { }
