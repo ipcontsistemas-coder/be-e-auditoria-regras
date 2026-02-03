@@ -21,4 +21,19 @@ export class EmpresaController {
 
     return await this.empresaService.uploadNfe(file, cnpj);
   }
+
+  @Post('upload-nfe-zip')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadNfeZip(
+    @UploadedFile() file: multer.Express.Multer.File,
+    @Query('cnpj') cnpj: string,
+  ) {
+    console.log('CNPJ recebido:', cnpj);
+    console.log('Arquivo ZIP recebido:', file ? file.originalname : 'Nenhum arquivo');
+    if (!cnpj) {
+      throw new BadRequestException('CNPJ da empresa é obrigatório (query param: cnpj)');
+    }
+
+    return await this.empresaService.uploadNfeZip(file, cnpj);
+  }
 }

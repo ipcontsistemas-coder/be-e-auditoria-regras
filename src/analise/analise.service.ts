@@ -1,25 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { promises as fs } from 'fs';
+import { join } from 'path';
 import { ProdutosRegrasNcm } from '../regras/entities/produtos-tributaveis-regras-ncm.entity';
 import { RegrasTributosEstadual } from '../regras/entities/regras-tributos-estaduais.entity';
 import { RegrasTributosNacional } from '../regras/entities/regras-tributos-nacional.entity';
 import { AnaliseNota } from './entities/analise-nota.entity';
 import { AnaliseNotaItens } from './entities/analise-nota-itens.entity';
-import { AnaliseEmpresa } from './entities/analise-empresa.entity';
 import regrasUfOrigDest from './entities/regras-uf-orig-dest.json';
 import { NfeDados } from 'src/empresa/entities/nfe-dados.entity';
 import { NfeItens } from 'src/empresa/entities/nfe-itens.entity';
-import { Empresas } from 'src/empresa/entities/empresas.entity';
 import { ProdutosRegrasGtin } from '../regras/entities/gtin-produtos-tributaveis-regras-ncm.entity';
-import { GtinRegrasTributosEstadual } from '../regras/entities/gtin-regras-tributos-estaduais.entity';
-import { GtinRegrasTributosNacional } from '../regras/entities/gtin-regras-tributos-nacional.entity';
 import { RegrasService } from '../regras/regras.service';
 
 @Injectable()
 export class AnaliseService {
   private readonly logger = new Logger(AnaliseService.name);
   private rulesCache: Map<string, ProdutosRegrasGtin> = new Map();
+  private ncmRulesCache: Map<string, ProdutosRegrasNcm> = new Map();
+  private logFilePath: string;
+  private currentProcessId: string;
+  private readonly logsDir = join(process.cwd(), 'logs');
 
   constructor(
     @InjectRepository(NfeDados)
@@ -28,16 +30,10 @@ export class AnaliseService {
     private nfeItensRepository: Repository<NfeItens>,
     @InjectRepository(ProdutosRegrasNcm)
     private produtosRegrasRepository: Repository<ProdutosRegrasNcm>,
-    @InjectRepository(RegrasTributosEstadual)
-    private regrasTributosEstadualRepository: Repository<RegrasTributosEstadual>,
-    @InjectRepository(RegrasTributosNacional)
-    private regrasTributosNacionalRepository: Repository<RegrasTributosNacional>,
     @InjectRepository(AnaliseNota)
     private analiseNotaRepository: Repository<AnaliseNota>,
     @InjectRepository(AnaliseNotaItens)
-    private analiseNotaItensRepository: Repository<AnaliseNotaItens>,
-    @InjectRepository(AnaliseEmpresa)
-    private analiseEmpresaRepository: Repository<AnaliseEmpresa>,   
+    private analiseNotaItensRepository: Repository<AnaliseNotaItens>,   
     @InjectRepository(ProdutosRegrasGtin)
     private produtosRegrasGtinRepository: Repository<ProdutosRegrasGtin>,
    private regrasService: RegrasService,
@@ -50,6 +46,10 @@ export class AnaliseService {
     cnpjEmpresa?: string,
   ): Promise<{ totalNotas: number; processadas: number; erros: number }> {
     try {
+      // Gerar ID único para este processamento
+      this.currentProcessId = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+      this.logFilePath = join(this.logsDir, `processamento_${this.currentProcessId}.txt`);
+
       const notas = await this.nfeDadosRepository.find({
         relations: {
           empresa: true,
@@ -61,7 +61,10 @@ export class AnaliseService {
         }
       });
 
-      this.logger.log(`Iniciando processamento de ${notas.length} notas pendentes`);
+      const msgInicio = `===== PROCESSAMENTO INICIADO ${this.currentProcessId} | ${notas.length} notas pendentes =====`;
+      this.logger.log(msgInicio);
+      this.logProcessamento(msgInicio);
+
       let processadas = 0;
       let erros = 0;
 
@@ -77,9 +80,9 @@ export class AnaliseService {
         }
       }
 
-      this.logger.log(
-        `Processamento finalizado: ${processadas} processadas, ${erros} erros`,
-      );
+      const msgFinal = `===== PROCESSAMENTO FINALIZADO ${this.currentProcessId} | ${processadas} processadas, ${erros} erros =====`;
+      this.logger.log(msgFinal);
+      this.logProcessamento(msgFinal);
 
       return {
         totalNotas: notas.length,
@@ -87,7 +90,9 @@ export class AnaliseService {
         erros,
       };
     } catch (error) {
-      this.logger.error(`Erro geral na análise: ${error.message}`);
+      const msgErro = `===== ERRO NO PROCESSAMENTO ${this.currentProcessId}: ${error.message} =====`;
+      this.logger.error(msgErro);
+      this.logProcessamento(msgErro);
       throw error;
     }
   }
@@ -97,21 +102,21 @@ export class AnaliseService {
    */
   private async analisarNota(nota: NfeDados): Promise<void> {
     // Buscar ou criar registro de AnaliseEmpresa
-    let analiseEmpresa = await this.analiseEmpresaRepository.findOne({
-      where: { empresa: { id: nota.empresa.id } },
-    });
+    // let analiseEmpresa = await this.analiseEmpresaRepository.findOne({
+    //   where: { empresa: { id: nota.empresa.id } },
+    // });
 
-    if (!analiseEmpresa) {
-      analiseEmpresa = await this.analiseEmpresaRepository.save({
-        empresa: nota.empresa,
-        totalNotasAnalisadas: 0,
-        totalDiferencaIcms: 0,
-        totalDiferencaPis: 0,
-        totalDiferencaCofins: 0,
-        totalDiferenca: 0,
-      });
-      this.logger.debug(`AnaliseEmpresa criada com ID: ${analiseEmpresa.id} para empresa ${nota.empresa.id}`);
-    }
+    // if (!analiseEmpresa) {
+    //   analiseEmpresa = await this.analiseEmpresaRepository.save({
+    //     empresa: nota.empresa,
+    //     totalNotasAnalisadas: 0,
+    //     totalDiferencaIcms: 0,
+    //     totalDiferencaPis: 0,
+    //     totalDiferencaCofins: 0,
+    //     totalDiferenca: 0,
+    //   });
+    //   this.logger.debug(`AnaliseEmpresa criada com ID: ${analiseEmpresa.id} para empresa ${nota.empresa.id}`);
+    // }
 
     // Buscar ou criar registro de análise
     let analiseNota = await this.analiseNotaRepository.findOne({
@@ -122,7 +127,7 @@ export class AnaliseService {
     if (!analiseNota) {
       analiseNota = await this.analiseNotaRepository.save({
         chaveAcesso: nota.chaveAcesso,
-        analiseEmpresa: analiseEmpresa,
+        //analiseEmpresa: analiseEmpresa,
         nfeDados: nota,
         ufOrigem: nota.ufOrigem,
         ufDestino: nota.ufDestino,
@@ -139,6 +144,7 @@ export class AnaliseService {
     );
     //this.logger.debug(`Processando ${itensPendentes.length} itens pendentes na nota ${nota.chaveAcesso}`);
     const itensAnaliseToSave: AnaliseNotaItens[] = [];
+    const iniProcessamento = Date.now();
     let todosCodigosBarras = itensPendentes.map(item => item.codigoBarras);
     // unique
     todosCodigosBarras = [...new Set(todosCodigosBarras)];
@@ -154,7 +160,10 @@ export class AnaliseService {
       }
     }
     if(ncmItenAnalisar.length > 0){
-      // TODO: salvar todas as regras de produtos por ncm no cache
+      // Carregar regras de produtos por ncm em cache
+      const todosNcms = ncmItenAnalisar.map(item => item.ncm);
+      await this.loadRulesNcmInCache(todosNcms);
+
       for (const item of ncmItenAnalisar) {
         let analiseItem = await this.analisarItemNcm(item, nota, analiseNota);
         if (analiseItem){
@@ -164,7 +173,7 @@ export class AnaliseService {
     }
 
     // Salvar todos os itens de análise em uma única operação
-    await this.salvarAnaliseItem(analiseNota, itensAnaliseToSave);
+    const itensSalvos = await this.salvarAnaliseItem(analiseNota, itensAnaliseToSave);
 
     // Verificar se todos os itens foram processados
     const todosItens = nota.itens;
@@ -173,22 +182,25 @@ export class AnaliseService {
     );
 
     // Calcular totais da nota
-    analiseNota = await this.calcTotaisNota(analiseNota, todosItens);
+    analiseNota = this.calcTotaisNota(analiseNota, todosItens, itensAnaliseToSave);
 
     //this.logger.debug(`Totais da nota - ICMS: ${analiseNota.totalDiferencaIcms}, PIS: ${analiseNota.totalDiferencaPis}, COFINS: ${analiseNota.totalDiferencaCofins}, Total: ${analiseNota.totalDiferenca}`);
 
     await this.analiseNotaRepository.save(analiseNota);
 
-    // Marcar nota como processada
+    // Marcar nota como processada (fire-and-forget)
     if (todosProcessados) {
       nota.processada = true;
       nota.processadaAt = new Date();
-      await this.nfeDadosRepository.save(nota);
+      this.nfeDadosRepository.save(nota).catch(err =>
+        this.logProcessamento(`Erro ao salvar nota ${nota.chaveAcesso}: ${err.message}`)
+      );
     }
 
-    this.logger.log(
-      `Nota ${nota.chaveAcesso} processada com status ${analiseNota.status}`,
-    );
+    const tempoProcessamento = Date.now() - iniProcessamento;
+    const logMsg = `✓ Nota ${nota.chaveAcesso} | Status: ${analiseNota.status} | Itens: ${itensSalvos.length}/${todosItens.length} | Tempo: ${tempoProcessamento}ms | Diferença Total: R$ ${analiseNota.totalDiferenca?.toFixed(2) || 0}`;
+    this.logger.log(logMsg);
+    this.logProcessamento(logMsg);
   }
 
   private async analisarItemGtin(item: NfeItens, nota: NfeDados, analiseNota: AnaliseNota): Promise<AnaliseNotaItens | null> {
@@ -198,7 +210,7 @@ export class AnaliseService {
     });
 
     if (!analiseItem) {
-      analiseItem = await this.analiseNotaItensRepository.create({        
+      analiseItem = this.analiseNotaItensRepository.create({        
         analiseNota,
         nfeItem: item,
         ncm: item.ncm,
@@ -259,18 +271,17 @@ export class AnaliseService {
       //this.logger.debug(`AnaliseNotaItens criada com ID: ${analiseItem.id}`);
     }   
 
-    // Buscar produto e regras
-    const produto = await this.produtosRegrasRepository.findOne({
-      where: { ncm: item.ncm },
-      relations: ['regrasTributosEstaduais', 'regrasTributosNacionais'],
-    });
+    // Buscar produto e regras do cache
+    const produto = this.ncmRulesCache.get(item.ncm);
 
     // Se não encontrou o produto, manter como pendente
     if (!produto) {
       // TODO: Mudar para buscar na api
       item.situacao = 'ANALISE_MANUAL';
-      await this.nfeItensRepository.save(item);
-      this.logger.warn(`NCM ${item.ncm} não encontrado na base`);
+      this.nfeItensRepository.save(item).catch(err =>
+        this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISE_MANUAL: ${err.message}`)
+      );
+      this.logger.warn(`NCM ${item.ncm} não encontrado no cache`);
       return null;
     }
 
@@ -280,7 +291,9 @@ export class AnaliseService {
       produto.quantidadeRegrasEstaduais > 1
     ) {
       item.situacao = 'ANALISE_MANUAL';
-      await this.nfeItensRepository.save(item);
+      this.nfeItensRepository.save(item).catch(err =>
+        this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISE_MANUAL (múltiplas regras): ${err.message}`)
+      );
       // this.logger.log(
       //   `Item do NCM ${item.ncm} marcado para análise manual (múltiplas regras)`,
       // );
@@ -297,12 +310,10 @@ export class AnaliseService {
   }
 
   private async calcularRegras(analiseItem: AnaliseNotaItens, item: NfeItens, nota: NfeDados, produto: ProdutosRegrasNcm): Promise<AnaliseNotaItens> {
-    const regra = await this.regrasTributosEstadualRepository.findOne({
-      where: {
-        produto: { id: produto.id },
-        uf: 'TO', // Usar UF de destino como fallback
-      },
-    });
+    // Buscar regra estadual do cache (já carregada no produto)
+    const regra = produto.regrasTributosEstaduais?.find(
+      (r) => r.uf === 'TO',
+    );
 
     if (!regra || !regra.aliqIcms) {
       analiseItem.diferencaIcms = 0 - Number(analiseItem.valorIcmsPago);
@@ -325,19 +336,8 @@ export class AnaliseService {
       }
     }
 
-    if(analiseItem.diferencaIcms < 1){
-      // ajustar para zero diferenças mínimas
-      analiseItem.diferencaIcms = 0;
-      analiseItem.valorIcmsCorreto = analiseItem.valorIcmsPago;
-      analiseItem.aliqIcmsCorreto = item.aliqIcms;
-    }
-
-    // Buscar regra nacional para PIS e COFINS
-    const regraNacional = await this.regrasTributosNacionalRepository.findOne({
-      where: {
-        produto: { id: produto.id },
-      },
-    });
+    // Buscar regra nacional do cache (já carregada no produto)
+    const regraNacional = produto.regrasTributosNacionais?.[0];
 
     if (!regraNacional || !regraNacional.aliqPis) {
       analiseItem.diferencaPis = 0;
@@ -362,7 +362,17 @@ export class AnaliseService {
         this.logger.error(`Erro ao calcular COFINS para item ${item.id}: ${error.message}`);
       }
     }
-    if(analiseItem.diferencaCofins + analiseItem.diferencaPis < 1){
+    
+    // this.logger.debug(`===> Análise do item ${item.id} (GTIN) concluída - Diferenças: ICMS=${analiseItem.diferencaIcms}, PIS=${analiseItem.diferencaPis}, COFINS=${analiseItem.diferencaCofins}`);
+
+    if(Number(analiseItem.diferencaIcms) > -1 && Number(analiseItem.diferencaIcms) < 1){
+      // ajustar para zero diferenças mínimas
+      analiseItem.diferencaIcms = 0;
+      analiseItem.valorIcmsCorreto = analiseItem.valorIcmsPago;
+      analiseItem.aliqIcmsCorreto = item.aliqIcms;
+    }
+
+    if(Number(analiseItem.diferencaCofins) + Number(analiseItem.diferencaPis) > -1 && Number(analiseItem.diferencaCofins) + Number(analiseItem.diferencaPis) < 1){
       // ajustar para zero diferenças mínimas
       analiseItem.diferencaCofins = 0;
       analiseItem.diferencaPis = 0;
@@ -372,7 +382,7 @@ export class AnaliseService {
       analiseItem.aliqPisCorreto = item.aliqPis;
     }
 
-    this.logger.debug(`Análise do item ${item.id} (GTIN) concluída - Diferenças: ICMS=${analiseItem.diferencaIcms}, PIS=${analiseItem.diferencaPis}, COFINS=${analiseItem.diferencaCofins}`);
+    // this.logger.debug(`Análise do item ${item.id} (GTIN) concluída - Diferenças: ICMS=${analiseItem.diferencaIcms}, PIS=${analiseItem.diferencaPis}, COFINS=${analiseItem.diferencaCofins}`);
 
     // Calcular total de diferenças
     analiseItem.totalDiferenca =
@@ -384,7 +394,9 @@ export class AnaliseService {
       analiseItem.totalDiferenca === 0;
 
     item.situacao = 'ANALISADO';
-    await this.nfeItensRepository.save(item);
+    this.nfeItensRepository.save(item).catch(err =>
+      this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISADO: ${err.message}`)
+    );
 
     return analiseItem;
   }
@@ -394,7 +406,7 @@ export class AnaliseService {
   private async salvarAnaliseItem(
     analiseNota: AnaliseNota,
     analiseItens: AnaliseNotaItens[],
-  ): Promise<void> {
+  ): Promise<AnaliseNotaItens[]> {
     try {
       // Atribuir analiseNota a todos os itens
       const itensComAnalise = analiseItens.map(item => ({
@@ -404,9 +416,11 @@ export class AnaliseService {
 
       // Salvar todos os itens em uma única operação
       const itensSalvos = await this.analiseNotaItensRepository.save(itensComAnalise);
-      this.logger.debug(`${itensSalvos.length} itens de análise salvos com sucesso em uma única operação`);
+      //this.logger.debug(`${itensSalvos.length} itens de análise salvos com sucesso em uma única operação`);
+      return itensSalvos;
     } catch (error) {
       this.logger.error(`Erro ao salvar análises: ${error.message}`, error.stack);
+      this.logProcessamento(`✗ Erro ao salvar itens de análise: ${error.message}`);
       throw error;
     }
   }
@@ -576,13 +590,12 @@ export class AnaliseService {
   /**
    * Calcula totais da nota após análise dos itens
    */
-  private async calcTotaisNota(
+  private calcTotaisNota(
     analiseNota: AnaliseNota,
     todosItens: NfeItens[],
-  ): Promise<AnaliseNota> {
-    const analiseItens = await this.analiseNotaItensRepository.find({
-      where: { analiseNota: { id: analiseNota.id } },
-    });
+    itensAnalise: AnaliseNotaItens[],
+  ): AnaliseNota {
+    const analiseItens = itensAnalise;
     //console.log('===>> analiseItens', analiseItens);
 
     analiseNota.totalDiferencaIcms = analiseItens.reduce(
@@ -616,6 +629,54 @@ export class AnaliseService {
 
     return analiseNota;
 
+  }
+
+  /**
+   * Carrega regras em cache para os NCMs fornecidos
+   */
+  private async loadRulesNcmInCache(ncms: string[]): Promise<void> {
+    if (ncms.length === 0) {
+      return;
+    }
+
+    // Filtrar NCMs que já estão no cache
+    const ncmsACarregar = ncms.filter(
+      (ncm) => !this.ncmRulesCache.has(ncm),
+    );
+
+    if (ncmsACarregar.length === 0) {
+      //this.logger.debug(`Todos os ${ncms.length} NCMs estão em cache`);
+      return;
+    }
+
+    //this.logger.debug(`Carregando ${ncmsACarregar.length} novos NCMs em cache`);
+
+    // Buscar produtos com NCM da base de dados
+    const produtos = await this.produtosRegrasRepository.find({
+      where: {
+        ncm: In(ncmsACarregar),
+      },
+      relations: {
+        regrasTributosNacionais: true,
+        regrasTributosEstaduais: true,
+      },
+    });
+
+    const ncmsEncontrados = new Set(produtos.map((p) => p.ncm));
+    const ncmsNaoEncontrados = ncmsACarregar.filter(
+      (ncm) => !ncmsEncontrados.has(ncm),
+    );
+
+    // Adicionar produtos encontrados ao cache
+    for (const produto of produtos) {
+      this.ncmRulesCache.set(produto.ncm, produto);
+    }
+
+    if (ncmsNaoEncontrados.length > 0) {
+      // this.logger.warn(
+      //   `${ncmsNaoEncontrados.length} NCMs não encontrados na base: ${ncmsNaoEncontrados.join(', ')}`,
+      // );
+    }
   }
 
   /**
@@ -687,9 +748,9 @@ export class AnaliseService {
           // Adicionar todos ao cache
           for (const produtoSalvo of produtosSalvos) {
             this.rulesCache.set(produtoSalvo.codigoBarras, produtoSalvo);
-            this.logger.debug(
-              `Produto GTIN ${produtoSalvo.codigoBarras} (NCM: ${produtoSalvo.ncm}) da API carregado em cache`,
-            );
+            // this.logger.debug(
+            //   `Produto GTIN ${produtoSalvo.codigoBarras} (NCM: ${produtoSalvo.ncm}) da API carregado em cache`,
+            // );
           }
         }
 
@@ -705,5 +766,18 @@ export class AnaliseService {
         );
       }
     }
+  }
+
+  /**
+   * Log assíncrono em arquivo (fire-and-forget)
+   */
+  private logProcessamento(mensagem: string): void {
+    const timestamp = new Date().toISOString();
+    const logLine = `[${timestamp}] ${mensagem}\n`;
+    
+    // Fire-and-forget: não aguarda a escrita
+    fs.appendFile(this.logFilePath, logLine).catch((err) => {
+      this.logger.error(`Erro ao escrever log: ${err.message}`);
+    });
   }
 }

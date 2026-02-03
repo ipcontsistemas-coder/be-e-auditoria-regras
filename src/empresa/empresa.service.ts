@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as multer from 'multer';
 import { parseStringPromise } from 'xml2js';
+import { Readable, Transform } from 'stream';
+import * as unzipper from 'unzipper';
 import { NfeDados } from './entities/nfe-dados.entity';
 import { NfeItens } from './entities/nfe-itens.entity';
 import { Empresas } from './entities/empresas.entity';
@@ -315,5 +317,216 @@ export class EmpresaService {
       return `${year}-${month}-${day}`;
     }
     return dataStr;
+  }
+
+  /**
+   * Upload e parse de arquivo ZIP contendo múltiplas NFes XML
+   */
+  async uploadNfeZip(
+    file: multer.Express.Multer.File,
+    cnpjEmpresa: string,
+  ): Promise<{
+    totalArquivos: number;
+    sucessos: number;
+    erros: number;
+    detalhes: Array<{
+      arquivo: string;
+      sucesso: boolean;
+      chaveAcesso?: string;
+      totalItens?: number;
+      erro?: string;
+    }>;
+  }> {
+    try {
+      if (!file) {
+        throw new BadRequestException('Arquivo ZIP não fornecido');
+      }
+
+      if (!cnpjEmpresa) {
+        throw new BadRequestException('CNPJ da empresa é obrigatório');
+      }
+
+      // Buscar empresa pelo CNPJ
+      const empresa = await this.empresasRepository.findOne({
+        where: { cnpj: cnpjEmpresa },
+      });
+
+      if (!empresa) {
+        throw new BadRequestException(`Empresa com CNPJ ${cnpjEmpresa} não encontrada`);
+      }
+
+      // Extrair arquivos do ZIP
+      const arquivos = await this.extrairArquivosZip(file.buffer);
+      const detalhes: Array<{
+        arquivo: string;
+        sucesso: boolean;
+        chaveAcesso?: string;
+        totalItens?: number;
+        erro?: string;
+      }> = [];
+      let sucessos = 0;
+      let erros = 0;
+
+      // Processar cada arquivo XML encontrado
+      for (const { nomeArquivo, conteudo } of arquivos) {
+        try {
+          // Ignorar arquivos que não são XML
+          if (!nomeArquivo.toLowerCase().endsWith('.xml')) {
+            continue;
+          }
+
+          // Parse do XML
+          const nfeData = await this.parseNfeXml(conteudo);
+
+          // Verificar se nota já existe
+          const notaExistente = await this.nfeDadosRepository.findOne({
+            where: { chaveAcesso: nfeData.chaveAcesso },
+          });
+
+          if (notaExistente) {
+            detalhes.push({
+              arquivo: nomeArquivo,
+              sucesso: false,
+              erro: `Nota com chave de acesso ${nfeData.chaveAcesso} já existe`,
+            });
+            erros++;
+            continue;
+          }
+
+          // Salvar NfeDados
+          const nfeDados = this.nfeDadosRepository.create({
+            empresa,
+            chaveAcesso: nfeData.chaveAcesso,
+            valorTotal: nfeData.valorTotal,
+            cnpjEmitente: nfeData.cnpjEmitente,
+            razaoSocialEmitente: nfeData.razaoSocialEmitente,
+            ufOrigem: nfeData.ufOrigem,
+            cmunicipioOrigem: nfeData.cmunicipioOrigem,
+            cnpjDestinatario: nfeData.cnpjDestinatario,
+            razaoSocialDestinatario: nfeData.razaoSocialDestinatario,
+            ufDestino: nfeData.ufDestino,
+            cmunicipioDestino: nfeData.cmunicipioDestino,
+            dataEmissao: nfeData.dataEmissao,
+            tipoNfe: nfeData.tipoNfe,
+            statusNfe: nfeData.statusNfe,
+            modeloNfe: nfeData.modeloNfe,
+            processada: false,
+            dataImportacao: new Date(),
+          });
+
+          const notaSalva = await this.nfeDadosRepository.save(nfeDados);
+
+          // Salvar NfeItens
+          const itens = nfeData.itens.map((item) =>
+            this.nfeItensRepository.create({
+              nfeDados: notaSalva,
+              chaveAcesso: nfeData.chaveAcesso,
+              codigoProduto: item.codigoProduto,
+              descricao: item.descricao,
+              codigoBarras: item.codigoBarras,
+              ncm: item.ncm,
+              cest: item.cest,
+              quantidade: item.quantidade,
+              valorUnitario: item.valorUnitario,
+              valorTotal: item.valorTotal,
+              origemProduto: item.origemProduto,
+              cfop: item.cfop,
+              cstIcms: item.cstIcms,
+              aliqIcms: item.aliqIcms,
+              baseCalcIcms: item.baseCalcIcms,
+              valorIcms: item.valorIcms,
+              cstPis: item.cstPis,
+              baseCalcPis: item.baseCalcPis,
+              aliqPis: item.aliqPis,
+              valorPis: item.valorPis,
+              cstCofins: item.cstCofins,
+              baseCalcCofins: item.baseCalcCofins,
+              aliqCofins: item.aliqCofins,
+              valorCofins: item.valorCofins,
+              situacao: 'PENDENTE',
+            }),
+          );
+
+          await this.nfeItensRepository.save(itens);
+
+          detalhes.push({
+            arquivo: nomeArquivo,
+            sucesso: true,
+            chaveAcesso: nfeData.chaveAcesso,
+            totalItens: itens.length,
+          });
+
+          sucessos++;
+
+          this.logger.log(
+            `NFe ${nfeData.chaveAcesso} carregada com sucesso. ${itens.length} itens importados.`,
+          );
+        } catch (error) {
+          erros++;
+          detalhes.push({
+            arquivo: nomeArquivo,
+            sucesso: false,
+            erro: error.message,
+          });
+          this.logger.error(
+            `Erro ao processar ${nomeArquivo}: ${error.message}`,
+          );
+        }
+      }
+
+      return {
+        totalArquivos: arquivos.filter((a) => a.nomeArquivo.toLowerCase().endsWith('.xml')).length,
+        sucessos,
+        erros,
+        detalhes,
+      };
+    } catch (error) {
+      this.logger.error(`Erro ao fazer upload de ZIP de NFes: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Extrai arquivos XML de um arquivo ZIP
+   */
+  private async extrairArquivosZip(
+    buffer: Buffer,
+  ): Promise<Array<{ nomeArquivo: string; conteudo: string }>> {
+    return new Promise((resolve, reject) => {
+      const arquivos: Array<{ nomeArquivo: string; conteudo: string }> = [];
+      const readable = Readable.from(buffer);
+
+      readable
+        .pipe(unzipper.Parse())
+        .on('entry', (entry) => {
+          const fileName = entry.path;
+          let fileContent = '';
+
+          entry.on('data', (chunk: Buffer) => {
+            fileContent += chunk.toString('utf-8');
+          });
+
+          entry.on('end', () => {
+            if (!fileName.startsWith('__MACOSX') && !fileName.endsWith('/')) {
+              arquivos.push({
+                nomeArquivo: fileName,
+                conteudo: fileContent,
+              });
+            }
+          });
+
+          entry.on('error', (error) => {
+            reject(new BadRequestException(`Erro ao ler entrada do ZIP: ${error.message}`));
+          });
+        })
+        .on('error', (error) => {
+          reject(
+            new BadRequestException(`Erro ao processar arquivo ZIP: ${error.message}`),
+          );
+        })
+        .on('finish', () => {
+          resolve(arquivos);
+        });
+    });
   }
 }

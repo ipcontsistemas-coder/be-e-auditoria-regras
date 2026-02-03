@@ -14,8 +14,8 @@ export class AnaliseEmpresa {
     @JoinColumn({ name: 'empresaId' })
     empresa: Empresas;
 
-    @OneToMany(() => AnaliseNota, (nota) => nota.analiseEmpresa)
-    notas: AnaliseNota[];
+    // @OneToMany(() => AnaliseNota, (nota) => nota.analiseEmpresa)
+    // notas: AnaliseNota[];
 
     @Column({ type: 'int', default: 0 })
     totalNotasAnalisadas: number;

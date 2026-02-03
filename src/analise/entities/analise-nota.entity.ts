@@ -8,12 +8,12 @@ export class AnaliseNota {
     @PrimaryGeneratedColumn()
     id: number;
 
-    @Column({ type: 'int', nullable: false })
+    @Column({ type: 'int', nullable: true })
     analiseEmpresaId: number;
 
-    @ManyToOne(() => AnaliseEmpresa, (empresa) => empresa.notas)
-    @JoinColumn({ name: 'analiseEmpresaId' })
-    analiseEmpresa: AnaliseEmpresa;
+    // @ManyToOne(() => AnaliseEmpresa, (empresa) => empresa.notas)
+    // @JoinColumn({ name: 'analiseEmpresaId' })
+    // analiseEmpresa: AnaliseEmpresa;
 
     @Column({ type: 'int', nullable: false })
     nfeDadosId: number;
