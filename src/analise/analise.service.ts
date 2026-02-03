@@ -101,22 +101,7 @@ export class AnaliseService {
    * Analisa uma nota individual
    */
   private async analisarNota(nota: NfeDados): Promise<void> {
-    // Buscar ou criar registro de AnaliseEmpresa
-    // let analiseEmpresa = await this.analiseEmpresaRepository.findOne({
-    //   where: { empresa: { id: nota.empresa.id } },
-    // });
-
-    // if (!analiseEmpresa) {
-    //   analiseEmpresa = await this.analiseEmpresaRepository.save({
-    //     empresa: nota.empresa,
-    //     totalNotasAnalisadas: 0,
-    //     totalDiferencaIcms: 0,
-    //     totalDiferencaPis: 0,
-    //     totalDiferencaCofins: 0,
-    //     totalDiferenca: 0,
-    //   });
-    //   this.logger.debug(`AnaliseEmpresa criada com ID: ${analiseEmpresa.id} para empresa ${nota.empresa.id}`);
-    // }
+    const iniProcessamento = Date.now();
 
     // Buscar ou criar registro de análise
     let analiseNota = await this.analiseNotaRepository.findOne({
@@ -127,7 +112,6 @@ export class AnaliseService {
     if (!analiseNota) {
       analiseNota = await this.analiseNotaRepository.save({
         chaveAcesso: nota.chaveAcesso,
-        //analiseEmpresa: analiseEmpresa,
         nfeDados: nota,
         ufOrigem: nota.ufOrigem,
         ufDestino: nota.ufDestino,
@@ -142,50 +126,90 @@ export class AnaliseService {
     const itensPendentes = nota.itens.filter(
       (item) => item.situacao === 'PENDENTE',
     );
-    //this.logger.debug(`Processando ${itensPendentes.length} itens pendentes na nota ${nota.chaveAcesso}`);
+
+    // ✅ OTIMIZAÇÃO 1: Buscar TODOS os itens existentes em uma única query
+    const itensExistentes = await this.analiseNotaItensRepository.find({
+      where: { analiseNota: { id: analiseNota.id } },
+      select: ['nfeItemId'],
+    });
+    const idsExistenteSet = new Set(itensExistentes.map(i => i.nfeItemId));
+
     const itensAnaliseToSave: AnaliseNotaItens[] = [];
-    const iniProcessamento = Date.now();
-    let todosCodigosBarras = itensPendentes.map(item => item.codigoBarras);
-    // unique
-    todosCodigosBarras = [...new Set(todosCodigosBarras)];
+    const itensAtualizarSituacao: NfeItens[] = [];
+    const itensParaAnaliseManuaual: NfeItens[] = [];
 
-    await this.loadRulesGtinInCache(todosCodigosBarras)
-    const ncmItenAnalisar: NfeItens[] = [];
+    // Preparar códigos de barras únicos
+    const todosCodigosBarras = [...new Set(
+      itensPendentes.filter(item => !idsExistenteSet.has(item.id)).map(item => item.codigoBarras)
+    )];
+    await this.loadRulesGtinInCache(todosCodigosBarras);
+
+    // Preparar NCMs únicos e obter NCMs com múltiplas regras
+    const todosNcms = [...new Set(
+      itensPendentes.filter(item => !idsExistenteSet.has(item.id)).map(item => item.ncm)
+    )];
+    const ncmsComMultiplasRegras = await this.loadRulesNcmInCache(todosNcms);
+
+    // ✅ OTIMIZAÇÃO 4: Separar itens em uma única passada
+    const itensGtin: NfeItens[] = [];
+    const itensNcm: NfeItens[] = [];
+
     for (const item of itensPendentes) {
-      let analiseItem = await this.analisarItemGtin(item, nota, analiseNota);
-      if (!analiseItem) {
-        ncmItenAnalisar.push(item);
-      }else{
-       itensAnaliseToSave.push(analiseItem);
-      }
-    }
-    if(ncmItenAnalisar.length > 0){
-      // Carregar regras de produtos por ncm em cache
-      const todosNcms = ncmItenAnalisar.map(item => item.ncm);
-      await this.loadRulesNcmInCache(todosNcms);
+      // Pular itens que já foram analisados
+      if (idsExistenteSet.has(item.id)) continue;
 
-      for (const item of ncmItenAnalisar) {
-        let analiseItem = await this.analisarItemNcm(item, nota, analiseNota);
-        if (analiseItem){
-          itensAnaliseToSave.push(analiseItem);
-        }        
+      // Classificar item por tipo
+      if (this.rulesCache.has(item.codigoBarras)) {
+        itensGtin.push(item);
+      } else if (ncmsComMultiplasRegras.has(item.ncm)) {
+        itensParaAnaliseManuaual.push(item);
+      } else if (this.ncmRulesCache.has(item.ncm)) {
+        itensNcm.push(item);
+      } else {
+        // Produto não encontrado, marcar para análise manual
+        itensParaAnaliseManuaual.push(item);
       }
     }
 
-    // Salvar todos os itens de análise em uma única operação
+    // Processar GTINs
+    for (const item of itensGtin) {
+      const analiseItem = await this.analisarItemGtin(item, nota, analiseNota);
+      if (analiseItem) {
+        itensAnaliseToSave.push(analiseItem);
+        itensAtualizarSituacao.push(item);
+      }
+    }
+
+    // Processar NCMs
+    for (const item of itensNcm) {
+      const analiseItem = await this.analisarItemNcm(item, nota, analiseNota);
+      if (analiseItem) {
+        itensAnaliseToSave.push(analiseItem);
+        itensAtualizarSituacao.push(item);
+      }
+    }
+
+    // ✅ OTIMIZAÇÃO 2: Batch update para itens com análise manual
+    if (itensParaAnaliseManuaual.length > 0) {
+      await this.salvarItensAtualizados(itensParaAnaliseManuaual, 'ANALISE_MANUAL');
+    }
+
+    // Salvar análises
     const itensSalvos = await this.salvarAnaliseItem(analiseNota, itensAnaliseToSave);
+
+    // ✅ OTIMIZAÇÃO 2: Batch update para itens analisados
+    if (itensAtualizarSituacao.length > 0) {
+      await this.salvarItensAtualizados(itensAtualizarSituacao, 'ANALISADO');
+    }
 
     // Verificar se todos os itens foram processados
     const todosItens = nota.itens;
     const todosProcessados = todosItens.every(
-      (item) => item.situacao === 'ANALISADO' || item.situacao === 'IGNORADO',
+      (item) => item.situacao === 'ANALISADO' || item.situacao === 'IGNORADO' || item.situacao === 'ANALISE_MANUAL',
     );
 
     // Calcular totais da nota
     analiseNota = this.calcTotaisNota(analiseNota, todosItens, itensAnaliseToSave);
-
-    //this.logger.debug(`Totais da nota - ICMS: ${analiseNota.totalDiferencaIcms}, PIS: ${analiseNota.totalDiferencaPis}, COFINS: ${analiseNota.totalDiferencaCofins}, Total: ${analiseNota.totalDiferenca}`);
-
     await this.analiseNotaRepository.save(analiseNota);
 
     // Marcar nota como processada (fire-and-forget)
@@ -277,33 +301,12 @@ export class AnaliseService {
     // Se não encontrou o produto, manter como pendente
     if (!produto) {
       // TODO: Mudar para buscar na api
-      item.situacao = 'ANALISE_MANUAL';
-      this.nfeItensRepository.save(item).catch(err =>
-        this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISE_MANUAL: ${err.message}`)
-      );
       this.logger.warn(`NCM ${item.ncm} não encontrado no cache`);
       return null;
     }
 
-    // Verificar se tem mais de 1 regra estadual ou federal
-    if (
-      produto.quantidadeRegrasFederais > 1 ||
-      produto.quantidadeRegrasEstaduais > 1
-    ) {
-      item.situacao = 'ANALISE_MANUAL';
-      this.nfeItensRepository.save(item).catch(err =>
-        this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISE_MANUAL (múltiplas regras): ${err.message}`)
-      );
-      // this.logger.log(
-      //   `Item do NCM ${item.ncm} marcado para análise manual (múltiplas regras)`,
-      // );
-      return null;
-    }
-    // Buscar regra da UF da empresa
-    // TODO: Mudar para regra de UF de origem/destino com fallback na api
-   
+    // Calcular regras
     analiseItem = await this.calcularRegras(analiseItem, item, nota, produto);
-    //this.logger.debug(`Regra estadual para produto ${produto.ncm} na UF TO:`, regra);
 
     // Retornar item de análise para ser salvo no final
     return analiseItem;
@@ -393,13 +396,28 @@ export class AnaliseService {
     analiseItem.conformidade =
       analiseItem.totalDiferenca === 0;
 
-    item.situacao = 'ANALISADO';
-    this.nfeItensRepository.save(item).catch(err =>
-      this.logProcessamento(`Erro ao marcar item ${item.id} como ANALISADO: ${err.message}`)
-    );
-
     return analiseItem;
   }
+  /**
+   * ✅ OTIMIZAÇÃO 2: Atualiza situação de múltiplos itens em uma única operação
+   */
+  private async salvarItensAtualizados(itens: NfeItens[], situacao: string): Promise<void> {
+    if (itens.length === 0) return;
+    
+    try {
+      const idsParaAtualizar = itens.map(i => i.id);
+      await this.nfeItensRepository
+        .createQueryBuilder()
+        .update(NfeItens)
+        .set({ situacao })
+        .whereInIds(idsParaAtualizar)
+        .execute();
+    } catch (error) {
+      this.logger.error(`Erro ao atualizar itens (${situacao}): ${error.message}`);
+      this.logProcessamento(`Erro ao atualizar itens (${situacao}): ${error.message}`);
+    }
+  }
+
   /**
    * Salva os itens de análise em uma única operação em massa
    */
@@ -632,11 +650,11 @@ export class AnaliseService {
   }
 
   /**
-   * Carrega regras em cache para os NCMs fornecidos
+   * Carrega regras em cache para os NCMs fornecidos e retorna NCMs com múltiplas regras
    */
-  private async loadRulesNcmInCache(ncms: string[]): Promise<void> {
+  private async loadRulesNcmInCache(ncms: string[]): Promise<Set<string>> {
     if (ncms.length === 0) {
-      return;
+      return new Set();
     }
 
     // Filtrar NCMs que já estão no cache
@@ -646,15 +664,17 @@ export class AnaliseService {
 
     if (ncmsACarregar.length === 0) {
       //this.logger.debug(`Todos os ${ncms.length} NCMs estão em cache`);
-      return;
+      return new Set();
     }
 
     //this.logger.debug(`Carregando ${ncmsACarregar.length} novos NCMs em cache`);
 
-    // Buscar produtos com NCM da base de dados
-    const produtos = await this.produtosRegrasRepository.find({
+    // ✅ OTIMIZAÇÃO 3: Buscar apenas produtos com regras únicas na query
+    const produtosValidos = await this.produtosRegrasRepository.find({
       where: {
         ncm: In(ncmsACarregar),
+        quantidadeRegrasFederais: 1,
+        quantidadeRegrasEstaduais: 1,
       },
       relations: {
         regrasTributosNacionais: true,
@@ -662,21 +682,35 @@ export class AnaliseService {
       },
     });
 
-    const ncmsEncontrados = new Set(produtos.map((p) => p.ncm));
-    const ncmsNaoEncontrados = ncmsACarregar.filter(
-      (ncm) => !ncmsEncontrados.has(ncm),
+    // Buscar produtos com múltiplas regras para retornar
+    const produtosComMultiplasRegras = await this.produtosRegrasRepository
+      .createQueryBuilder('produto')
+      .where('produto.ncm IN (:...ncms)', { ncms: ncmsACarregar })
+      .andWhere('(produto.quantidadeRegrasFederais > 1 OR produto.quantidadeRegrasEstaduais > 1)')
+      .select('produto.ncm', 'ncm')
+      .getRawMany();
+
+    const ncmsComMultiplasRegras = new Set(
+      produtosComMultiplasRegras.map(p => p.ncm)
     );
 
-    // Adicionar produtos encontrados ao cache
-    for (const produto of produtos) {
+    // Adicionar apenas produtos válidos ao cache
+    for (const produto of produtosValidos) {
       this.ncmRulesCache.set(produto.ncm, produto);
     }
+
+    const ncmsEncontrados = new Set(produtosValidos.map((p) => p.ncm));
+    const ncmsNaoEncontrados = ncmsACarregar.filter(
+      (ncm) => !ncmsEncontrados.has(ncm) && !ncmsComMultiplasRegras.has(ncm),
+    );
 
     if (ncmsNaoEncontrados.length > 0) {
       // this.logger.warn(
       //   `${ncmsNaoEncontrados.length} NCMs não encontrados na base: ${ncmsNaoEncontrados.join(', ')}`,
       // );
     }
+
+    return ncmsComMultiplasRegras;
   }
 
   /**
