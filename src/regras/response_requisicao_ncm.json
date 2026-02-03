@@ -1,0 +1,105 @@
+{
+    "totalSend": 1,
+    "totalRet": 1,
+    "ncMs": [
+        {
+            "ncmCode": "01022911",
+            "activity": "U",
+            "validity": "29/01/2026",
+            "federal": {
+                "codigo": 8445,
+                "cestCodigo": "",
+                "descricao": "PRENHES OU COM CRIA AO PE PARA REPRODUCAO",
+                "ncmDescricao": "PRENHES OU COM CRIA AO PE PARA REPRODUCAO",
+                "cestDescricao": "",
+                "cstPisCofinsEntrada": "50",
+                "cstPisCofinsSaida": "01",
+                "aliqPis": 1.65,
+                "aliqCofins": 7.6,
+                "natRecIsenta": "",
+                "cstIpiEntrada": "03",
+                "cstIpiSaida": "53",
+                "aliqIpi": 0,
+                "exIpi": "",
+                "tipiDescription": "OUTROS BOVINOS PARA REPRODUCAO, PRENHE OU COM CRIA AO PE",
+                "codEnqIpi": "999",
+                "medicamento": "N",
+                "usoVeterinario": "N",
+                "medicamentoTipo": "",
+                "medicamentoLista": "",
+                "anpCodigo": "",
+                "amparoLegal": "Lei n 10.637/2002, artigo 2; Lei n 10.833/2003, artigo 2",
+                "dtVigIni": "01/01/1900",
+                "dtVigFin": "",
+                "cbs": {
+                    "cClassTrib": "000001",
+                    "descrcClassTrib": "SITUACOES TRIBUTADAS INTEGRALMENTE PELO IBS E CBS.",
+                    "cst": "000",
+                    "descrCST": "TRIBUTACAO INTEGRAL",
+                    "aliquota": 0.9,
+                    "reducao": 0,
+                    "reducaoBcCBS": 0,
+                    "anexo": "",
+                    "ampLegal": "LEI COMPLEMENTAR Nº 214, DE 16 DE JANEIRO DE 2025",
+                    "dtVigIni": "01/01/2026",
+                    "dtVigFin": "31/12/2026"
+                },
+                "is": null
+            },
+            "state": {
+                "codigo": 1773,
+                "codExcecao": 0,
+                "isento": "S",
+                "aliquota": 0,
+                "aliqIcmsSt": 0,
+                "aliquotaPDV": 0,
+                "aliquotaEfetiva": 0,
+                "iva": 0,
+                "reducaoBC": 0,
+                "aliqFCP": 0,
+                "estd_antecipado": "N",
+                "reducaoBcSt": 0,
+                "aliqIcmsCredito": 0,
+                "percDiferimento": 0,
+                "percIsencao": 0,
+                "desonerado": null,
+                "codigoBenef": "",
+                "cstIcms": "40",
+                "cfop": "1102/5102",
+                "dtVigIni": "01/01/1900",
+                "dtVigFin": "",
+                "ibs": {
+                    "cClassTrib": "000001",
+                    "descrcClassTrib": "SITUACOES TRIBUTADAS INTEGRALMENTE PELO IBS E CBS.",
+                    "cst": "000",
+                    "descrCST": "TRIBUTACAO INTEGRAL",
+                    "ibsUF": 0.1,
+                    "ibsMun": 0,
+                    "reducaoaliqIBS": 0,
+                    "reducaoBcIBS": 0,
+                    "anexo": "",
+                    "ampLegal": "LEI COMPLEMENTAR Nº 214, DE 16 DE JANEIRO DE 2025",
+                    "dtVigIni": "01/01/2026",
+                    "dtVigFin": "31/12/2026"
+                },
+                "amparoLegal": [
+                    {
+                        "description": "BASE LEGAL DA ISENCAO - ARTIGO 2?, INCISO V, DO RICMS/TO",
+                        "type": "icms"
+                    }
+                ],
+                "pdv": {
+                    "aliqIcmsPdv": 0,
+                    "simbPdv": "I",
+                    "cstCsosn": "40",
+                    "aliqIcmsInterna": 0,
+                    "cstEnt": "50",
+                    "cstSai": "01",
+                    "aliqPis": 0,
+                    "aliqCofins": 0
+                }
+            }
+        }
+    ],
+    "ncMsNotFound": []
+}

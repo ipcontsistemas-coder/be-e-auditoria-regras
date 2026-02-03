@@ -1,0 +1,28 @@
+{
+    "clientBehavior": "",
+    "partnerBehavior": "",
+    "clientStatus": "N",
+    "clientCnpjCpf": "<ENV: REGRAS_CLIENT_CNPJ_CPF>",
+    "userID": "<ENV: REGRAS_USER_ID>",
+    "managerId": 0,
+    "managerEmail": "",
+    "method": "<ENV: REGRAS_METHOD>",
+    "requestSource": "PORTAL",
+    "userLogged": "true",
+    "email": "admin@e-auditoria.com.br",
+    "company": "IMENDES",
+    "emailExport": "admin@e-auditoria.com.br",
+    "token": "<ENV: REGRAS_TOKEN>",
+    "uf": "TO",
+    "taxRegimeType": 1,
+    "taxRegime": 1,
+    "activity": "VAREJO",
+    "validity": "2026-01-29",
+    "nCms": [
+        {
+            "code": "0101.29.00",
+            "ex": ""
+        }
+    ],
+    "specialRegime": ""
+}
